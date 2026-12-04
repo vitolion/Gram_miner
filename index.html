@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gram Cloud Miner</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-color: #090e1a;
+      --card-bg: #131c31;
+      --card-border: rgba(255, 255, 255, 0.08);
+      --accent: #0088cc;
+      --accent-glow: rgba(0, 136, 204, 0.45);
+      --text: #f8fafc;
+      --text-sub: #94a3b8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; }
+    body { background: radial-gradient(circle at top, #132242 0%, var(--bg-color) 65%); color: var(--text); padding-bottom: 84px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+
+    .container { width: 100%; max-width: 480px; padding: 16px; }
+
+    /* Header */
+    .header { text-align: center; margin-bottom: 18px; cursor: pointer; }
+    .header h1 { font-size: 25px; font-weight: 800; letter-spacing: 0.3px; }
+    .header p { font-size: 13px; color: var(--text-sub); margin-top: 2px; }
+
+    /* Card */
+    .card { background: var(--card-bg); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); border: 1px solid var(--card-border); }
+
+    /* Animated Rig */
+    .rig-wrapper { position: relative; width: 148px; height: 148px; margin: 6px auto 16px; display: flex; align-items: center; justify-content: center; }
+    .rig-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px dashed rgba(56, 189, 248, 0.35);
+      animation: spinSlow 14s linear infinite;
+    }
+    .rig-ring.paused { animation-play-state: paused; border-color: rgba(239, 68, 68, 0.35); }
+    .rig-core {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #1e3a66, #0d1629);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 28px var(--accent-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .rig-core.paused { box-shadow: 0 0 14px rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.45); }
+    .turbine {
+      font-size: 46px;
+      line-height: 1;
+      animation: spinTurbine 2.6s linear infinite;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.5));
+    }
+    .turbine.paused { animation: none; filter: grayscale(0.7); opacity: 0.65; }
+    .pulse-dot {
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 10px var(--success);
+      animation: pulseDot 1.4s ease-in-out infinite;
+    }
+    .pulse-dot.paused { background: var(--danger); box-shadow: none; animation: none; }
+
+    @keyframes spinTurbine { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    /* Balance & Stats */
+    .balance-box { text-align: center; }
+    .balance-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-sub); }
+    .balance-val { font-size: 34px; font-weight: 800; color: #fff; margin: 6px 0; font-variant-numeric: tabular-nums; }
+    .balance-val span { font-size: 17px; color: #38bdf8; }
+
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; border-top: 1px solid var(--card-border); padding-top: 14px; }
+    .stat-item { background: rgba(255,255,255,0.03); border-radius: 12px; padding: 10px; text-align: center; }
+    .stat-label { font-size: 11px; color: var(--text-sub); }
+    .stat-value { font-size: 14px; font-weight: 700; margin-top: 3px; }
+
+    /* Timer */
+    .timer-box { background: rgba(0,0,0,0.28); border-radius: 14px; padding: 12px; text-align: center; margin-top: 14px; border: 1px solid var(--card-border); }
+    .timer-text { font-size: 20px; font-weight: 800; color: var(--warning); margin: 4px 0; font-variant-numeric: tabular-nums; }
+
+    /* Buttons & Inputs */
+    .btn { display: block; width: 100%; padding: 13px 16px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; transition: transform 0.15s ease, opacity 0.2s ease; text-align: center; text-decoration: none; }
+    .btn:active { transform: scale(0.98); }
+    .btn-secondary { background: rgba(255,255,255,0.09); color: var(--text); }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-disabled { opacity: 0.55; cursor: not-allowed; background: #273449; color: #94a3b8; }
+
+    .input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--accent); }
+
+    /* Shop Items */
+    .shop-item { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.25); padding: 12px 14px; border-radius: 14px; margin-bottom: 10px; border: 1px solid var(--card-border); }
+    .shop-info h4 { font-size: 15px; font-weight: 700; }
+    .shop-info p { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
+    .shop-btn { width: auto; padding: 9px 16px; font-size: 13px; }
+
+    /* Progress bar */
+    .progress-bar { background: rgba(255,255,255,0.1); height: 9px; border-radius: 999px; overflow: hidden; margin: 10px 0; }
+    .progress-fill { background: linear-gradient(90deg, #0088cc, #22c55e); height: 100%; width: 0%; transition: width 0.3s ease; }
+
+    /* Navigation */
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(19, 28, 49, 0.96); backdrop-filter: blur(12px); display: flex; justify-content: space-around; padding: 10px 0; border-top: 1px solid var(--card-border); z-index: 20; }
+    .nav-item { color: var(--text-sub); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 2px 10px; }
+    .nav-item.active { color: #38bdf8; font-weight: 700; }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Admin Modal */
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 50; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: 100%; max-width: 440px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 20px; max-height: 88vh; overflow-y: auto; }
+    .code-box { background: rgba(0,0,0,0.4); border: 1px dashed rgba(56,189,248,0.5); border-radius: 12px; padding: 12px; margin-top: 12px; font-family: monospace; font-size: 13px; word-break: break-all; }
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; border: 1px solid rgba(56,189,248,0.5); padding: 10px 16px; border-radius: 12px; font-size: 13px; z-index: 100; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="container">
+    <div class="header" onclick="handleHeaderTap()">
+      <h1>⚡ Gram Miner</h1>
+      <p>Облачный майнинг Gram в Telegram</p>
+    </div>
+
+    <!-- TAB 1: MINER -->
+    <div id="tab-miner" class="tab-content active">
+      <div class="card">
+        <div class="rig-wrapper">
+          <div class="rig-ring" id="rig-ring"></div>
+          <div class="rig-core" id="rig-core">
+            <div class="turbine" id="turbine">⚙️</div>
+            <div class="pulse-dot" id="pulse-dot"></div>
+          </div>
+        </div>
+
+        <div class="balance-box">
+          <div class="balance-title">Намайнено Gram</div>
+          <div class="balance-val"><span id="balance">0.00000000</span> <span>Gram</span></div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-label">Мощность</div>
+            <div class="stat-value" id="hashrate">100 H/s</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Доход в час</div>
+            <div class="stat-value" id="income-rate">0.0001 Gram</div>
+          </div>
+        </div>
+
+        <div class="timer-box">
+          <div class="stat-label">Сессия майнинга (8 часов)</div>
+          <div class="timer-text" id="session-timer">08:00:00</div>
+          <p style="font-size:12px;" id="status-text">Майнинг активен</p>
+        </div>
+
+        <button id="extend-btn" class="btn" style="margin-top: 14px;" onclick="extendSession()">Продлить майнинг (Реклама)</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: SHOP -->
+    <div id="tab-shop" class="tab-content">
+      <div class="card">
+        <h3 style="margin-bottom: 6px;">Увеличение мощности</h3>
+        <p style="font-size: 12px; color: var(--text-sub); margin-bottom: 14px;">
+          Нажмите на тариф, чтобы перейти в чат с @vitolion и оплатить перевод. После оплаты введите полученный код активации ниже.
+        </p>
+
+        <div class="shop-item">
+          <div class="shop-info">
+            <h4>+1 000 H/s</h4>
+            <p>+0.001 Gram/час</p>
+          </div>
+          <button class="btn shop-btn" onclick="buyBoost(1, 1000)">1 Gram</button>
+        </div>
+
+        <div class="shop-item">
+          <div class="shop-info">
+            <h4>+2 500 H/s</h4>
+            <p>+0.0025 Gram/час</p>
+          </div>
+          <button class="btn shop-btn" onclick="buyBoost(2, 2500)">2 Gram</button>
+        </div>
+
+        <div class="shop-item">
+          <div class="shop-info">
+            <h4>+4 000 H/s</h4>
+            <p>+0.004 Gram/час</p>
+          </div>
+          <button class="btn shop-btn" onclick="buyBoost(3, 4000)">3 Gram</button>
+        </div>
+
+        <div class="shop-item">
+          <div class="shop-info">
+            <h4>+6 000 H/s</h4>
+            <p>+0.006 Gram/час</p>
+          </div>
+          <button class="btn shop-btn" onclick="buyBoost(5, 6000)">5 Gram</button>
+        </div>
+
+        <div class="shop-item">
+          <div class="shop-info">
+            <h4>+12 000 H/s (MAX)</h4>
+            <p>+0.012 Gram/час</p>
+          </div>
+          <button class="btn shop-btn" onclick="buyBoost(10, 12000)">10 Gram</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4 style="margin-bottom: 8px;">Активация оплаченной мощности</h4>
+        <input type="text" id="promo-input" class="input" placeholder="Введите код от @vitolion (например, GM-1000-...)">
+        <button class="btn btn-success" onclick="redeemCode()">Активировать мощность</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: REFERRAL -->
+    <div id="tab-ref" class="tab-content">
+      <div class="card">
+        <h3>Реферальная программа</h3>
+        <p style="font-size: 13px; color: var(--text-sub); margin: 8px 0 12px;">
+          За каждого приглашённого друга начисляется <b style="color:#fff;">+100 H/s</b>.
+        </p>
+
+        <div class="stats-grid" style="margin-top:0; padding-top:0; border-top:none; margin-bottom:12px;">
+          <div class="stat-item">
+            <div class="stat-label">Рефералов</div>
+            <div class="stat-value" id="ref-count">0</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-label">Бонус мощности</div>
+            <div class="stat-value" id="ref-bonus">+0 H/s</div>
+          </div>
+        </div>
+
+        <div style="background: rgba(0,0,0,0.35); padding: 10px 12px; border-radius: 10px; font-size: 12px; word-break: break-all; margin-bottom: 10px;" id="ref-link"></div>
+        <button class="btn btn-secondary" onclick="copyRefLink()">Скопировать ссылку</button>
+      </div>
+    </div>
+
+    <!-- TAB 4: WITHDRAW -->
+    <div id="tab-withdraw" class="tab-content">
+      <div class="card">
+        <h3>Вывод средств</h3>
+        <p style="font-size: 12px; color: var(--text-sub); margin-top: 5px;">
+          Минимальная сумма вывода: <b style="color:#fff;">10 Gram</b>. При достижении порога заявка отправляется в чат с @vitolion.
+        </p>
+
+        <div style="margin: 18px 0;">
+          <div style="display: flex; justify-content: space-between; font-size: 12px;">
+            <span>Прогресс до вывода:</span>
+            <span id="withdraw-progress-text">0.00 / 10 Gram</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" id="withdraw-progress-bar"></div>
+          </div>
+        </div>
+
+        <button id="withdraw-btn" class="btn btn-disabled" disabled onclick="requestWithdraw()">
+          Минимальная сумма 10 Gram ещё не набрана
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Admin Panel -->
+  <div id="admin-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3>Админ-панель</h3>
+        <button class="btn btn-secondary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="closeAdmin()">Закрыть</button>
+      </div>
+      <div id="admin-auth-box">
+        <p style="font-size:12px; color:var(--text-sub); margin-bottom:10px;">Введите PIN-код администратора:</p>
+        <input type="password" id="admin-pin-input" class="input" placeholder="Введите PIN-код">
+        <button class="btn" onclick="unlockAdmin()">Войти</button>
+      </div>
+      <div id="admin-panel-box" style="display:none;">
+        <p style="font-size:12px; color:var(--text-sub); margin-bottom:10px;">
+          Выберите действие — сгенерируется одноразовый код для отправки игроку:
+        </p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button class="btn btn-success" style="grid-column:span 2;" onclick="generatePromo(100, 'Реферал')">+100 H/s (Реферал)</button>
+          <button class="btn btn-secondary" onclick="generatePromo(1000, '1 Gram')">+1 000 H/s (1g)</button>
+          <button class="btn btn-secondary" onclick="generatePromo(2500, '2 Gram')">+2 500 H/s (2g)</button>
+          <button class="btn btn-secondary" onclick="generatePromo(4000, '3 Gram')">+4 000 H/s (3g)</button>
+          <button class="btn btn-secondary" onclick="generatePromo(6000, '5 Gram')">+6 000 H/s (5g)</button>
+          <button class="btn btn-secondary" style="grid-column:span 2;" onclick="generatePromo(12000, '10 Gram')">+12 000 H/s (10g)</button>
+        </div>
+        <div id="generated-code-box" class="code-box" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <div class="nav">
+    <div class="nav-item active" onclick="switchTab('miner', this)">⚡<span>Майнер</span></div>
+    <div class="nav-item" onclick="switchTab('shop', this)">🛒<span>Магазин</span></div>
+    <div class="nav-item" onclick="switchTab('ref', this)">👥<span>Друзья</span></div>
+    <div class="nav-item" onclick="switchTab('withdraw', this)">💎<span>Вывод</span></div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg && typeof tg.expand === 'function') tg.expand();
+
+    const ADMIN_USERNAME = 'vitolion';
+    const PARTNER_AD_URL = 'https://t.me/goroskopix';
+    const BOT_USERNAME = ''; // Заполните username бота без @, когда создадите
+    const ADMIN_PIN = '2025';
+    const CODE_SALT = 'GRAM_MINER_V1_2026';
+    const ALLOWED_BOOSTS = [100, 1000, 2500, 4000, 6000, 12000];
+
+    const DEFAULT_STATE = {
+      balance: 0.0,
+      hashrate: 100,
+      referrals: 0,
+      usedCodes: [],
+      lastUpdate: Date.now(),
+      sessionEnds: Date.now() + 8 * 3600 * 1000,
+      userId: tg?.initDataUnsafe?.user?.id || Math.floor(100000 + Math.random() * 900000)
+    };
+
+    let state = loadState();
+    let headerTaps = 0;
+    let tapResetTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem('gram_miner_state_v2');
+        if (!raw) return { ...DEFAULT_STATE };
+        const parsed = JSON.parse(raw);
+        return {
+          ...DEFAULT_STATE,
+          ...parsed,
+          balance: Number(parsed.balance) || 0,
+          hashrate: Number(parsed.hashrate) || 100,
+          referrals: Number(parsed.referrals) || 0,
+          usedCodes: Array.isArray(parsed.usedCodes) ? parsed.usedCodes : [],
+          lastUpdate: Number(parsed.lastUpdate) || Date.now(),
+          sessionEnds: Number(parsed.sessionEnds) || Date.now()
+        };
+      } catch (e) {
+        return { ...DEFAULT_STATE };
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem('gram_miner_state_v2', JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.innerText = msg;
+      toast.style.display = 'block';
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { toast.style.display = 'none'; }, 2600);
+    }
+
+    function openExternalLink(url) {
+      if (tg && typeof tg.openTelegramLink === 'function' && url.startsWith('https://t.me/')) {
+        tg.openTelegramLink(url);
+      } else if (tg && typeof tg.openLink === 'function') {
+        tg.openLink(url);
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    // 100 H/s = 0.0001 Gram / час
+    function getIncomePerSecond() {
+      return (state.hashrate / 100) * (0.0001 / 3600);
+    }
+
+    function setMiningAnimationActive(isActive) {
+      const ring = document.getElementById('rig-ring');
+      const core = document.getElementById('rig-core');
+      const turbine = document.getElementById('turbine');
+      const dot = document.getElementById('pulse-dot');
+      ring.classList.toggle('paused', !isActive);
+      core.classList.toggle('paused', !isActive);
+      turbine.classList.toggle('paused', !isActive);
+      dot.classList.toggle('paused', !isActive);
+    }
+
+    function updateMining() {
+      const now = Date.now();
+      const sessionLeft = Math.max(0, state.sessionEnds - now);
+      const isActive = sessionLeft > 0;
+
+      if (isActive) {
+        const deltaSeconds = Math.max(0, (now - state.lastUpdate) / 1000);
+        state.balance += getIncomePerSecond() * deltaSeconds;
+      }
+      state.lastUpdate = now;
+
+      if (isActive) {
+        const hours = Math.floor(sessionLeft / 3600000);
+        const mins = Math.floor((sessionLeft % 3600000) / 60000);
+        const secs = Math.floor((sessionLeft % 60000) / 1000);
+        document.getElementById('session-timer').innerText =
+          `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        document.getElementById('status-text').innerText = 'Майнинг активен';
+        document.getElementById('status-text').style.color = 'var(--success)';
+        setMiningAnimationActive(true);
+      } else {
+        document.getElementById('session-timer').innerText = '00:00:00';
+        document.getElementById('status-text').innerText = 'Сессия завершена — нажмите «Продлить майнинг»';
+        document.getElementById('status-text').style.color = 'var(--danger)';
+        setMiningAnimationActive(false);
+      }
+
+      document.getElementById('balance').innerText = state.balance.toFixed(8);
+      document.getElementById('hashrate').innerText = state.hashrate + ' H/s';
+      document.getElementById('income-rate').innerText = ((state.hashrate / 100) * 0.0001).toFixed(4) + ' Gram';
+
+      updateReferralUI();
+      updateWithdrawUI();
+      saveState();
+    }
+
+    function extendSession() {
+      openExternalLink(PARTNER_AD_URL);
+      state.sessionEnds = Date.now() + 8 * 3600 * 1000;
+      state.lastUpdate = Date.now();
+      updateMining();
+      showToast('Майнинг продлён на 8 часов!');
+    }
+
+    function buyBoost(costGram, boostHashrate) {
+      const msg = `Привет! Хочу купить мощность +${boostHashrate} H/s за ${costGram} Gram. Мой ID: ${state.userId}`;
+      const url = `https://t.me/${ADMIN_USERNAME}?text=${encodeURIComponent(msg)}`;
+      openExternalLink(url);
+    }
+
+    // Коды активации мощности (генерация и проверка)
+    function checksum(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(36).toUpperCase().slice(0, 4).padStart(4, '0');
+    }
+
+    function generatePromo(boostHashrate, labelTag) {
+      const nonce = Math.floor(1000 + Math.random() * 9000);
+      const base = `GM-${boostHashrate}-${nonce}`;
+      const sig = checksum(`${base}:${CODE_SALT}`);
+      const code = `${base}-${sig}`;
+
+      const box = document.getElementById('generated-code-box');
+      box.style.display = 'block';
+      box.innerHTML = `Бонус: +${boostHashrate} H/s (${labelTag})<br>Код: <b>${code}</b><br><span style="color:#94a3b8;font-size:11px;">Нажмите на код, чтобы скопировать</span>`;
+      box.onclick = () => {
+        navigator.clipboard?.writeText(code);
+        showToast('Код скопирован: ' + code);
+      };
+    }
+
+    function redeemCode() {
+      const input = document.getElementById('promo-input');
+      const code = input.value.trim().toUpperCase();
+      if (!code) {
+        showToast('Введите код активации');
+        return;
+      }
+      if (state.usedCodes.includes(code)) {
+        showToast('Этот код уже был использован');
+        return;
+      }
+      const match = /^GM-(\d+)-(\d{4})-([A-Z0-9]{4})$/.exec(code);
+      if (!match) {
+        showToast('Неверный формат кода');
+        return;
+      }
+      const boostHashrate = Number(match[1]);
+      const base = `GM-${match[1]}-${match[2]}`;
+      const expectedSig = checksum(`${base}:${CODE_SALT}`);
+      if (match[3] !== expectedSig || !ALLOWED_BOOSTS.includes(boostHashrate)) {
+        showToast('Код недействителен');
+        return;
+      }
+
+      state.hashrate += boostHashrate;
+      if (boostHashrate === 100) {
+        state.referrals += 1;
+      }
+      state.usedCodes.push(code);
+      input.value = '';
+      updateMining();
+      showToast(`Мощность увеличена на +${boostHashrate} H/s!`);
+    }
+
+    // Рефералы
+    function handleReferralStartParam() {
+      const startParam = tg?.initDataUnsafe?.start_param || new URLSearchParams(window.location.search).get('start');
+      if (startParam && startParam.startsWith('ref_') && !localStorage.getItem('gram_miner_ref_claimed')) {
+        const refOwnerId = startParam.replace('ref_', '');
+        if (String(refOwnerId) !== String(state.userId)) {
+          localStorage.setItem('gram_miner_ref_claimed', '1');
+          state.referrals += 1;
+          state.hashrate += 100;
+          saveState();
+        }
+      }
+    }
+
+    function getReferralLink() {
+      const cleanBot = BOT_USERNAME.replace(/^@/, '').trim();
+      if (cleanBot) {
+        return `https://t.me/${cleanBot}?start=ref_${state.userId}`;
+      }
+      return `ref_${state.userId} (укажите BOT_USERNAME после создания бота)`;
+    }
+
+    function updateReferralUI() {
+      document.getElementById('ref-count').innerText = state.referrals;
+      document.getElementById('ref-bonus').innerText = `+${state.referrals * 100} H/s`;
+      document.getElementById('ref-link').innerText = getReferralLink();
+    }
+
+    function copyRefLink() {
+      const text = document.getElementById('ref-link').innerText;
+      navigator.clipboard?.writeText(text);
+      showToast('Реферальная ссылка скопирована');
+    }
+
+    // Вывод средств
+    function updateWithdrawUI() {
+      const minWithdraw = 10.0;
+      const progress = Math.min((state.balance / minWithdraw) * 100, 100);
+      document.getElementById('withdraw-progress-bar').style.width = progress + '%';
+      document.getElementById('withdraw-progress-text').innerText = `${state.balance.toFixed(2)} / ${minWithdraw} Gram`;
+
+      const btn = document.getElementById('withdraw-btn');
+      if (state.balance >= minWithdraw) {
+        btn.disabled = false;
+        btn.className = 'btn btn-success';
+        btn.innerText = 'Запросить вывод у @vitolion';
+      } else {
+        btn.disabled = true;
+        btn.className = 'btn btn-disabled';
+        btn.innerText = `Не хватает ${(minWithdraw - state.balance).toFixed(2)} Gram до вывода`;
+      }
+    }
+
+    function requestWithdraw() {
+      if (state.balance < 10.0) {
+        showToast('Минимальная сумма вывода — 10 Gram');
+        return;
+      }
+      const msg = `Привет! Я накопил ${state.balance.toFixed(4)} Gram на вывод. Мой ID: ${state.userId}`;
+      const url = `https://t.me/${ADMIN_USERNAME}?text=${encodeURIComponent(msg)}`;
+      openExternalLink(url);
+    }
+
+    // Скрытая админ-панель (7 нажатий по заголовку)
+    function handleHeaderTap() {
+      headerTaps += 1;
+      clearTimeout(tapResetTimer);
+      tapResetTimer = setTimeout(() => { headerTaps = 0; }, 1800);
+      if (headerTaps >= 7) {
+        headerTaps = 0;
+        document.getElementById('admin-modal').classList.add('open');
+      }
+    }
+
+    function closeAdmin() {
+      document.getElementById('admin-modal').classList.remove('open');
+    }
+
+    function unlockAdmin() {
+      const pin = document.getElementById('admin-pin-input').value.trim();
+      if (pin === ADMIN_PIN) {
+        document.getElementById('admin-auth-box').style.display = 'none';
+        document.getElementById('admin-panel-box').style.display = 'block';
+      } else {
+        showToast('Неверный PIN-код');
+      }
+    }
+
+    function switchTab(tabId, el) {
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.getElementById('tab-' + tabId).classList.add('active');
+      el.classList.add('active');
+    }
+
+    handleReferralStartParam();
+    updateMining();
+    setInterval(updateMining, 1000);
+  </script>
+</body>
+</html>
