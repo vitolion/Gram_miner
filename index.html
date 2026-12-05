@@ -358,6 +358,20 @@
     const CODE_SALT = 'GRAM_MINER_V1_2026';
     const ALLOWED_BOOSTS = [100, 1000, 2500, 4000, 6000, 12000];
 
+    function getOrCreateUserId() {
+      const tgId = tg?.initDataUnsafe?.user?.id;
+      if (tgId) return String(tgId);
+      try {
+        const savedId = localStorage.getItem('gram_miner_user_id');
+        if (savedId) return savedId;
+        const newId = String(Math.floor(100000000 + Math.random() * 900000000));
+        localStorage.setItem('gram_miner_user_id', newId);
+        return newId;
+      } catch (e) {
+        return String(Math.floor(100000000 + Math.random() * 900000000));
+      }
+    }
+
     const DEFAULT_STATE = {
       balance: 0.0,
       hashrate: 100,
@@ -365,7 +379,7 @@
       usedCodes: [],
       lastUpdate: Date.now(),
       sessionEnds: Date.now() + 8 * 3600 * 1000,
-      userId: tg?.initDataUnsafe?.user?.id || Math.floor(100000 + Math.random() * 900000)
+      userId: getOrCreateUserId()
     };
 
     let state = loadState();
@@ -373,13 +387,17 @@
     let tapResetTimer = null;
 
     function loadState() {
+      const fallbackUserId = getOrCreateUserId();
       try {
         const raw = localStorage.getItem('gram_miner_state_v2');
-        if (!raw) return { ...DEFAULT_STATE };
+        if (!raw) return { ...DEFAULT_STATE, userId: fallbackUserId };
         const parsed = JSON.parse(raw);
+        const resolvedId = String(parsed.userId || fallbackUserId);
+        try { localStorage.setItem('gram_miner_user_id', resolvedId); } catch (e) {}
         return {
           ...DEFAULT_STATE,
           ...parsed,
+          userId: resolvedId,
           balance: Number(parsed.balance) || 0,
           hashrate: Number(parsed.hashrate) || 100,
           referrals: Number(parsed.referrals) || 0,
@@ -388,7 +406,7 @@
           sessionEnds: Number(parsed.sessionEnds) || Date.now()
         };
       } catch (e) {
-        return { ...DEFAULT_STATE };
+        return { ...DEFAULT_STATE, userId: fallbackUserId };
       }
     }
 
